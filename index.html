@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recon Bench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* VOICE: calm, exact, working tool for an accountant
+   IDEA: a reconciliation working paper — two lists side by side, ticked off
+   PICTURE: the live tool itself plus a long colour strip of matched vs open lines
+   COLOUR and TYPE: navy ground, teal matched, yellow differences, red open; Red Hat Display + Text
+   LAYOUT: modest title, two input panels, settings bar, results with statement and tables */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#121c45;--deep:#0e1739;--line:#26346e;--ink:#eef1ff;--mute:#a9b3dd;--blue:#3b4fd8;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c;--org:#f39b3c}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.2vw,46px);font-weight:800}
+h2{font-size:24px;font-weight:800;margin-bottom:12px}
+h3{font-size:19px;font-weight:700;margin-bottom:10px}
+.lead{color:var(--mute);max-width:68ch;margin:10px 0 0}
+.safe{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--deep);max-width:780px;font-size:15px}
+.safe b{color:var(--teal)}
+.tabs,.chips{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{margin-top:22px}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--teal);color:#06202a;border-color:var(--teal)}
+button.ghost{min-height:38px;padding:0 12px;font-size:14px}
+button.warn{border-color:#6b2a2a;color:#ffb3a6}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.side,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.drop{display:block;border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--mute);cursor:pointer}
+.drop.over{border-color:var(--teal);color:var(--ink)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mute);min-height:32px}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input,select{min-height:44px}
+textarea{font-size:14px;font-family:ui-monospace,Consolas,monospace;resize:vertical}
+label{display:block;font-size:14px;color:var(--mute)}
+label>input,label>select{margin-top:4px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.info{font-size:14px;color:var(--mute);margin:12px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:16px}
+.bar>label{flex:1 1 150px}
+.bar .chk{flex:1 1 220px;display:flex;gap:8px;align-items:center;min-height:44px;color:var(--ink)}
+.chk input{width:22px;height:22px;min-height:0;margin:0}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+#out{margin-top:22px}
+.head{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:clamp(24px,3vw,34px);margin:0 0 14px}
+.strip{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--deep)}
+.strip i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:8px 0 16px}
+.legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;background:var(--c);vertical-align:-1px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.tile{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile small{display:block;color:var(--mute);font-size:13px}
+.tile b{font-family:"Red Hat Display",sans-serif;font-size:22px;white-space:nowrap}
+.tile em{font-style:normal;color:var(--mute);font-size:13px}
+.rec{width:100%;border-collapse:collapse;max-width:720px}
+.rec td{padding:8px 4px;border-bottom:1px solid var(--line)}
+.rec td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rec tr.t td{font-weight:700;border-bottom:2px solid var(--mute)}
+.rec tr.z td{font-size:18px;font-weight:800;border:0}
+.ok{color:var(--teal)}.bad{color:var(--red)}
+table.data{width:100%;border-collapse:collapse;font-size:14px}
+.data th{text-align:left;color:var(--mute);font-weight:500;border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+.data td{padding:6px 8px;border-bottom:1px solid #1c2858;vertical-align:top}
+.data td.n,.data th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.tblbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin:14px 0 10px}
+.combo{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:8px;font-variant-numeric:tabular-nums}
+.hide{display:none}
+@media(max-width:760px){.sides{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.strip i{transition:width .5s ease}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Recon Bench</h1>
+  <p class="lead">Match two lists and see what doesn't agree: cashbook against bank statement, sales against ZRA, ledger against supplier statement, or any two schedules.</p>
+  <div class="safe"><span><b>Nothing leaves this tab.</b> Your files are read in your own browser. Nothing is uploaded or saved, and closing or refreshing the page wipes it.</span></div>
+
+  <div class="tabs" role="tablist">
+    <button id="t-match" aria-pressed="true">Match two lists</button>
+    <button id="t-sum" aria-pressed="false">Find a total</button>
+    <button id="clear" class="warn">Clear everything</button>
+  </div>
+
+  <section id="v-match">
+    <div class="chips" style="margin-top:16px" id="presets">
+      <button data-p="bank" aria-pressed="true">Bank reconciliation</button>
+      <button data-p="sales" aria-pressed="false">Sales vs ZRA</button>
+      <button data-p="ledger" aria-pressed="false">Ledger vs supplier statement</button>
+      <button data-p="custom" aria-pressed="false">Any two lists</button>
+    </div>
+    <p class="hint" id="sample-note">Sample data is loaded below. Replace it with your own files.</p>
+    <div class="sides" id="sides"></div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="bar">
+        <label>Match on
+          <select id="how"><option value="amtdate">Amount and date</option><option value="ref">Reference (invoice / cheque no.)</option></select>
+        </label>
+        <label id="days-l">Dates can differ by (days)<input type="number" id="days" min="0" value="7"></label>
+        <label>Ignore differences up to<input type="number" id="tol" min="0" step="0.01" value="0"></label>
+        <label class="chk" id="comb-l"><input type="checkbox" id="comb"> Add up lines with the same reference</label>
+        <label class="chk"><input type="checkbox" id="flip"> Second list uses opposite signs</label>
+        <button class="go" id="run">Reconcile</button>
+      </div>
+      <p class="hint">Amounts: money in is positive, money out is negative. If a list has separate in and out columns, pick both and the tool nets them.</p>
+    </div>
+
+    <div id="out"></div>
+  </section>
+
+  <section id="v-sum" class="hide">
+    <div class="panel" style="margin-top:16px">
+      <h2>Which lines add up to this figure?</h2>
+      <div class="grid2">
+        <label>Paste a column of amounts (one per line; a label column next to it is fine)
+          <textarea id="ss-in" rows="12">Rent	15000
+Zesco	1850.50
+Fuel	4320
+Salaries	48210.75
+Airtime	600
+Stationery	420.50
+Repairs	9000
+Insurance	7350.25
+Water	980</textarea></label>
+        <div>
+          <label>Target total<input id="ss-t" type="text" inputmode="decimal" value="25180.75"></label>
+          <div class="grid2">
+            <label>Tolerance<input id="ss-tol" type="number" step="0.01" min="0" value="0"></label>
+            <label>Most lines in a combination<input id="ss-k" type="number" min="1" max="12" value="5"></label>
+          </div>
+          <div class="bar"><button class="go" id="ss-run">Find combinations</button></div>
+          <p class="hint">Sample figures loaded. Large lists with a high line limit can stop early; lower the limit if so.</p>
+        </div>
+      </div>
+      <div id="ss-out"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const S={A:{grid:[],wb:null},B:{grid:[],wb:null}};
+const PRE={
+  bank:{A:'Cashbook (your books)',B:'Bank statement',a:'Cashbook',b:'Bank',how:'amtdate',days:7,tol:0,comb:false},
+  sales:{A:'Sales listing (books)',B:'ZRA Smart Invoice export',a:'Books',b:'ZRA',how:'ref',days:0,tol:1,comb:true},
+  ledger:{A:'Supplier ledger (books)',B:'Supplier statement',a:'Ledger',b:'Statement',how:'ref',days:0,tol:0,comb:false},
+  custom:{A:'List A',B:'List B',a:'List A',b:'List B',how:'ref',days:3,tol:0,comb:false}};
+let preset='bank',last=null,view='a',bal={bank:'22274.90',books:'25879.50'};
+const FIELDS=[['date','Date'],['ref','Reference'],['desc','Description'],['amt','Amount, or money in'],['out','Money out (optional)']];
+
+const sideHTML=k=>`<section class="side">
+  <h3 id="lab-${k}"></h3>
+  <label class="drop" id="drop-${k}"><input type="file" id="f-${k}" accept=".xlsx,.xls,.xlsm,.csv,.txt"><span id="fn-${k}">Drop an Excel or CSV file here, or click to choose</span></label>
+  <details id="pd-${k}"><summary>Or paste cells from Excel</summary>
+    <textarea id="p-${k}" rows="7" placeholder="Copy the cells in Excel, headings included, and paste here"></textarea>
+    <button class="ghost" data-paste="${k}" style="margin-top:8px">Use pasted data</button></details>
+  <div class="grid2"><label>Sheet<select id="sh-${k}" disabled><option>—</option></select></label>
+    <label>Headings are on row<input type="number" id="h-${k}" min="1" value="1"></label></div>
+  <div class="grid2">${FIELDS.map(([f,l])=>`<label>${l}<select id="c-${f}-${k}"></select></label>`).join('')}</div>
+  <p class="info" id="i-${k}">No data yet.</p></section>`;
+$('sides').innerHTML=sideHTML('A')+sideHTML('B');
+const info=(k,t)=>{$('i-'+k).textContent=t};
+
+function num(v){
+  if(typeof v=='number')return v;
+  if(v==null||v instanceof Date)return null;
+  let s=String(v).trim();if(!s)return null;
+  let neg=false;
+  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+  if(/-\s*$/.test(s)&&!/^-/.test(s)){neg=true;s=s.replace(/-\s*$/,'')}
+  if(/[a-z]{2,}/i.test(s.replace(/\b(zmw|k|usd|cr|dr)\b/ig,'')))return NaN;
+  s=s.replace(/[^\d.\-]/g,'');
+  if(!s||s=='-'||s=='.')return NaN;
+  const n=parseFloat(s);if(isNaN(n))return NaN;
+  return neg?-Math.abs(n):n;
+}
+const ok=x=>x!=null&&!isNaN(x);
+function dt(v){
+  let y,m,d,x;
+  if(v instanceof Date)return Math.round((v.getTime()-v.getTimezoneOffset()*6e4)/864e5);
+  if(typeof v=='number'){if(v>20000&&v<80000)return Math.round(v-25569);return null}
+  const s=String(v??'').trim();
+  if(x=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/)){y=+x[1];m=x[2]-1;d=+x[3]}
+  else if(x=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/)){d=+x[1];m=x[2]-1;y=+x[3];if(y<100)y+=2000}
+  else if(x=s.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3})[A-Za-z]*[\s\-,]+(\d{2,4})/)){
+    const mi='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(x[2].toLowerCase());if(mi<0||mi%3)return null;
+    d=+x[1];m=mi/3;y=+x[3];if(y<100)y+=2000}
+  else return null;
+  return Math.floor(Date.UTC(y,m,d)/864e5);
+}
+const fd=n=>{if(n==null)return'';const t=new Date(n*864e5);return String(t.getUTCDate()).padStart(2,'0')+'/'+String(t.getUTCMonth()+1).padStart(2,'0')+'/'+t.getUTCFullYear()};
+const f2=n=>{const s=Math.abs(n).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});return n<-0.004?'('+s+')':s};
+const nk=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^0+(?=\d)/,'');
+const colL=i=>{let s='';i++;while(i>0){const r=(i-1)%26;s=String.fromCharCode(65+r)+s;i=Math.floor((i-1)/26)}return s};
+
+function splitLine(l,d){const out=[];let cur='',q=false;
+  for(let i=0;i<l.length;i++){const ch=l[i];
+    if(q){if(ch=='"'){if(l[i+1]=='"'){cur+='"';i++}else q=false}else cur+=ch}
+    else if(ch=='"'&&cur.trim()=='')q=true;else if(ch==d){out.push(cur);cur=''}else cur+=ch}
+  out.push(cur);return out.map(s=>s.trim())}
+function parseText(t){
+  const lines=t.replace(/\r/g,'').split('\n');while(lines.length&&!lines[lines.length-1].trim())lines.pop();
+  const sample=lines.slice(0,20).join('\n');
+  const d=sample.includes('\t')?'\t':((sample.match(/;/g)||[]).length>(sample.match(/,/g)||[]).length?';':',');
+  return lines.map(l=>splitLine(l,d));
+}
+function detectHeader(g){
+  for(let i=0;i<Math.min(30,g.length);i++){
+    const r=(g[i]||[]).filter(c=>String(c??'').trim()!=='');
+    const txt=r.filter(c=>typeof c=='string'&&!ok(num(c))&&dt(c)==null).length;
+    if(txt>=2&&txt>=r.length*0.6)return i+1;
+  }
+  return 1;
+}
+const GUESS={date:/date|\bdt$|dt\b/i,out:/money out|debit|withdraw|paid out|payments?$/i,
+  amt:/money in|credit|deposit|paid in|receipts?$|amount|amt|total|value/i,
+  ref:/ref|invoice|inv\b|doc|cheque|chq|number|\bno\b/i,desc:/desc|narr|detail|particular|name|purchaser|customer|supplier|payee/i};
+function buildCols(k){
+  const g=S[k].grid,h=+$('h-'+k).value||1,hr=g[h-1]||[];
+  let w=0;for(let i=0;i<Math.min(g.length,300);i++)w=Math.max(w,(g[i]||[]).length);
+  const names=[...Array(w)].map((_,i)=>String(hr[i]??'').trim()||'Column '+colL(i));
+  const used=new Set(),pick={};
+  for(const f of ['date','out','amt','ref','desc']){
+    const i=names.findIndex((n,j)=>!used.has(j)&&GUESS[f].test(n));
+    if(i>=0){used.add(i);pick[f]=i}
+  }
+  for(const [f] of FIELDS){
+    $('c-'+f+'-'+k).innerHTML='<option value="">— none —</option>'+names.map((n,i)=>`<option value="${i}">${esc(colL(i)+': '+n)}</option>`).join('');
+    $('c-'+f+'-'+k).value=pick[f]??'';
+  }
+}
+function setGrid(k,g){
+  S[k].grid=g;$('h-'+k).value=detectHeader(g);buildCols(k);
+  info(k,`${Math.max(0,g.length-(+$('h-'+k).value))} rows found below the headings. Check the columns, then reconcile.`);
+}
+function useSheet(k){
+  const wb=S[k].wb;if(!wb)return;
+  const ws=wb.Sheets[wb.SheetNames[+$('sh-'+k).value||0]];
+  setGrid(k,XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}));
+}
+function loadFile(k,file){
+  if(!file)return;
+  $('fn-'+k).textContent=file.name;
+  const csv=/\.(csv|txt)$/i.test(file.name);
+  if(csv){file.text().then(t=>{S[k].wb=null;$('sh-'+k).innerHTML='<option>—</option>';$('sh-'+k).disabled=true;setGrid(k,parseText(t))});return}
+  if(!window.XLSX){info(k,'The Excel reader did not load. Paste the cells instead, or save the sheet as CSV.');return}
+  const r=new FileReader();
+  r.onload=e=>{try{
+    const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+    S[k].wb=wb;const sel=$('sh-'+k);
+    sel.innerHTML=wb.SheetNames.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('');
+    sel.disabled=wb.SheetNames.length<2;useSheet(k);
+  }catch(err){info(k,'Could not read that file: '+err.message)}};
+  r.readAsArrayBuffer(file);
+}
+
+function extract(k){
+  const g=S[k].grid;
+  if(!g.length){info(k,'Add a file or paste data first.');return null}
+  const h=+$('h-'+k).value||1;
+  const ci=f=>{const v=$('c-'+f+'-'+k).value;return v===''?-1:+v};
+  const c={date:ci('date'),ref:ci('ref'),desc:ci('desc'),amt:ci('amt'),out:ci('out')};
+  if(c.amt<0&&c.out<0){info(k,'Choose the amount column.');return null}
+  const rows=[];let skip=0;
+  for(let i=h;i<g.length;i++){
+    const r=g[i]||[];
+    const a=c.amt>=0?num(r[c.amt]):null,o=c.out>=0?num(r[c.out]):null;
+    const ref=c.ref>=0?String(r[c.ref]??'').trim():'',desc=c.desc>=0?String(r[c.desc]??'').trim():'';
+    if(!ok(a)&&!ok(o)){if(r.some(x=>String(x??'').trim()))skip++;continue}
+    if(/^((sub-?)?totals?\b|balance\s*(b\/f|c\/f|brought|carried)|opening bal|closing bal)/i.test(desc||ref)){skip++;continue}
+    const amt=(ok(a)?a:0)-(ok(o)?Math.abs(o):0);
+    if(!amt&&!ref)continue;
+    rows.push({line:i+1,date:c.date>=0?dt(r[c.date]):null,ref,desc,amt,c:Math.round(amt*100)});
+  }
+  info(k,`${rows.length} lines read`+(skip?`; ${skip} skipped (totals, balances or text rows)`:'')+'.');
+  return rows;
+}
+
+function match(A,B){
+  const how=$('how').value,tol=Math.round((parseFloat($('tol').value)||0)*100),win=parseInt($('days').value)||0;
+  if($('flip').checked)B=B.map(r=>({...r,amt:-r.amt,c:-r.c}));
+  const R={m:[],d:[],a:[],b:[]};
+  if(how=='ref'){
+    const comb=$('comb').checked;
+    const grp=L=>{const m=new Map(),loose=[];
+      for(const r of L){const k=nk(r.ref);if(!k){loose.push(r);continue}if(!m.has(k))m.set(k,[]);m.get(k).push({...r})}
+      if(comb)for(const [k,arr] of m)if(arr.length>1){const g={...arr[0],line:arr.map(x=>x.line).join(', '),c:arr.reduce((s,x)=>s+x.c,0),desc:arr[0].desc+` (${arr.length} lines)`};g.amt=g.c/100;m.set(k,[g])}
+      return{m,loose}};
+    const GA=grp(A),GB=grp(B);
+    for(const [k,arr] of GA.m){const bs=GB.m.get(k)||[];
+      for(const a of arr){
+        const bi=bs.findIndex(b=>Math.abs(b.c-a.c)<=tol);
+        if(bi>=0){R.m.push({a,b:bs.splice(bi,1)[0]});continue}
+        if(bs.length)R.d.push({a,b:bs.shift()});else R.a.push(a);
+      }}
+    for(const arr of GB.m.values())R.b.push(...arr);
+    R.a.push(...GA.loose);R.b.push(...GB.loose);
+  }else{
+    const used=new Uint8Array(B.length);
+    const As=[...A].sort((x,y)=>(x.date??0)-(y.date??0));
+    for(const a of As){
+      let best=-1,bs=Infinity;const ak=nk(a.ref);
+      for(let j=0;j<B.length;j++){
+        if(used[j])continue;const b=B[j];const dc=Math.abs(b.c-a.c);if(dc>tol)continue;
+        let dd=0;if(a.date!=null&&b.date!=null){dd=Math.abs(b.date-a.date);if(dd>win)continue}
+        const sc=dc*1000+dd*10+(ak&&ak==nk(b.ref)?0:5);
+        if(sc<bs){bs=sc;best=j}
+      }
+      if(best>=0){used[best]=1;(B[best].c===a.c?R.m:R.d).push({a,b:B[best]})}else R.a.push(a);
+    }
+    B.forEach((b,j)=>{if(!used[j])R.b.push(b)});
+  }
+  const byLine=(x,y)=>parseInt(x.line)-parseInt(y.line);
+  R.a.sort(byLine);R.b.sort(byLine);R.m.sort((x,y)=>byLine(x.a,y.a));R.d.sort((x,y)=>byLine(x.a,y.a));
+  R.A=A;R.B=B;return R;
+}
+
+const sumc=L=>L.reduce((s,r)=>s+r.c,0)/100;
+function render(){
+  const R=last;if(!R){$('out').innerHTML='';return}
+  const P=PRE[preset];
+  const nA=R.a.length,nB=R.b.length,nD=R.d.length,nM=R.m.length;
+  const tot=nM*2+nD*2+nA+nB||1;
+  const dsum=R.d.reduce((s,p)=>s+(p.b.c-p.a.c),0)/100;
+  let head=nA+nB+nD===0?'Everything matched.':`${nA+nB+nD} item${nA+nB+nD==1?'':'s'} to look at.`;
+  let rec='';
+  if(preset=='bank'){
+    const bb=num(bal.bank),bk=num(bal.books);
+    const pos=R.a.filter(r=>r.c>0).reduce((s,r)=>s+r.c,0)/100,neg=R.a.filter(r=>r.c<0).reduce((s,r)=>s+r.c,0)/100;
+    const sb=sumc(R.b),has=ok(bb)&&ok(bk);
+    const adjB=has?bb+pos+neg:null,adjK=has?bk+sb+dsum:null,diff=has?Math.round((adjB-adjK)*100)/100:null;
+    if(has)head=Math.abs(diff)<0.005?'Reconciled. The unexplained difference is nil.':`Unexplained difference of ${f2(diff)}.`;
+    const v=x=>x==null?'—':f2(x);
+    rec=`<div class="panel" style="margin-top:16px"><h2>Bank reconciliation statement</h2>
+      <div class="grid2" style="max-width:720px;margin-bottom:12px">
+        <label>Closing balance per bank statement<input id="bal-bank" inputmode="decimal" value="${esc(bal.bank)}"></label>
+        <label>Closing balance per cashbook<input id="bal-books" inputmode="decimal" value="${esc(bal.books)}"></label></div>
+      <div class="scroll"><table class="rec"><tbody>
+      <tr><td>Balance per bank statement</td><td>${has?f2(bb):'—'}</td></tr>
+      <tr><td>Add: receipts in cashbook not yet on statement</td><td>${f2(pos)}</td></tr>
+      <tr><td>Less: payments in cashbook not yet on statement</td><td>${f2(neg)}</td></tr>
+      <tr class="t"><td>Adjusted bank balance</td><td>${v(adjB)}</td></tr>
+      <tr><td>Balance per cashbook</td><td>${has?f2(bk):'—'}</td></tr>
+      <tr><td>Add/(less): items on statement not in cashbook (post these)</td><td>${f2(sb)}</td></tr>
+      <tr><td>Add/(less): amount differences to correct in cashbook</td><td>${f2(dsum)}</td></tr>
+      <tr class="t"><td>Adjusted cashbook balance</td><td>${v(adjK)}</td></tr>
+      <tr class="z"><td>Unexplained difference</td><td class="${diff==null?'':Math.abs(diff)<0.005?'ok':'bad'}">${v(diff)}</td></tr>
+      </tbody></table></div>
+      ${has?'':'<p class="hint">Enter both closing balances to finish the statement.</p>'}</div>`;
+  }
+  const w=n=>(n/tot*100).toFixed(2)+'%';
+  const tabs=[['a',`Only in ${P.a}`,nA],['b',`Only in ${P.b}`,nB],['d','Amount differences',nD],['m','Matched',nM]];
+  $('out').innerHTML=`<p class="head" aria-live="polite">${esc(head)}</p>
+    <div class="strip" role="img" aria-label="Share of lines matched and open">
+      <i style="width:${w(nM*2)};background:var(--teal)"></i><i style="width:${w(nD*2)};background:var(--yel)"></i>
+      <i style="width:${w(nA)};background:var(--red)"></i><i style="width:${w(nB)};background:var(--org)"></i></div>
+    <div class="legend"><span style="--c:var(--teal)">Matched</span><span style="--c:var(--yel)">Amount differs</span>
+      <span style="--c:var(--red)">Only in ${esc(P.a)}</span><span style="--c:var(--org)">Only in ${esc(P.b)}</span></div>
+    <div class="tiles">
+      <div class="tile"><small>${esc(P.a)} total</small><b>${f2(sumc(R.A))}</b><br><em>${R.A.length} lines</em></div>
+      <div class="tile"><small>${esc(P.b)} total</small><b>${f2(sumc(R.B))}</b><br><em>${R.B.length} lines</em></div>
+      <div class="tile"><small>Matched</small><b class="ok">${nM}</b><br><em>${f2(sumc(R.m.map(p=>p.a)))}</em></div>
+      <div class="tile"><small>Only in ${esc(P.a)}</small><b class="${nA?'bad':''}">${nA}</b><br><em>${f2(sumc(R.a))}</em></div>
+      <div class="tile"><small>Only in ${esc(P.b)}</small><b class="${nB?'bad':''}">${nB}</b><br><em>${f2(sumc(R.b))}</em></div>
+      <div class="tile"><small>Amount differences</small><b>${nD}</b><br><em>net ${f2(dsum)}</em></div>
+    </div>${rec}
+    <div class="panel" style="margin-top:16px">
+      <div class="tblbar"><div class="chips">${tabs.map(([k,l,n])=>`<button class="ghost" data-v="${k}" aria-pressed="${view==k}">${esc(l)} (${n})</button>`).join('')}</div>
+      <button class="ghost" id="copy">Copy table for Excel</button></div>
+      <div class="scroll" id="tbl"></div></div>`;
+  drawTable();
+  for(const k of ['bank','books'])if($('bal-'+k))$('bal-'+k).addEventListener('change',e=>{bal[k]=e.target.value;render()});
+}
+function tableData(){
+  const R=last,P=PRE[preset];
+  const one=['Line','Date','Reference','Description','Amount'];
+  const row1=r=>[r.line,fd(r.date),r.ref,r.desc,r.amt];
+  if(view=='a'||view=='b')return{h:one,rows:(view=='a'?R.a:R.b).map(row1),num:[4]};
+  const L=view=='d'?R.d:R.m;
+  return{h:[P.a+' line','Date','Reference','Description',P.a+' amount',P.b+' line','Date','Reference','Description',P.b+' amount','Difference'],
+    rows:L.map(p=>[...row1(p.a),...row1(p.b),(p.b.c-p.a.c)/100]),num:[4,9,10]};
+}
+function drawTable(){
+  const t=tableData(),cap=1000;
+  if(!t.rows.length){$('tbl').innerHTML='<p class="hint">Nothing in this list.</p>';return}
+  $('tbl').innerHTML=`<table class="data"><thead><tr>${t.h.map((h,i)=>`<th class="${t.num.includes(i)?'n':''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>`+
+    t.rows.slice(0,cap).map(r=>'<tr>'+r.map((c,i)=>t.num.includes(i)?`<td class="n">${f2(c)}</td>`:`<td>${esc(c)}</td>`).join('')+'</tr>').join('')+
+    '</tbody></table>'+(t.rows.length>cap?`<p class="hint">Showing the first ${cap} of ${t.rows.length}. Copy gets them all.</p>`:'');
+}
+function copyText(text,btn){
+  const done=()=>{const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1500)};
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){btn.textContent='Copy blocked'}ta.remove()};
+  try{navigator.clipboard.writeText(text).then(done,fb)}catch(e){fb()}
+}
+
+function run(){
+  const A=extract('A'),B=extract('B');if(!A||!B)return;
+  last=match(A,B);
+  if(!['a','b','d','m'].includes(view))view='a';
+  render();
+}
+function applyPreset(p){
+  preset=p;const P=PRE[p];
+  document.querySelectorAll('#presets button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==p));
+  $('lab-A').textContent='1. '+P.A;$('lab-B').textContent='2. '+P.B;
+  $('how').value=P.how;$('days').value=P.days;$('tol').value=P.tol;$('comb').checked=P.comb;
+  syncHow();if(last)run();
+}
+function syncHow(){const r=$('how').value=='ref';$('days-l').classList.toggle('hide',r);$('comb-l').classList.toggle('hide',!r)}
+
+/* subset finder */
+function subset(){
+  const items=[];
+  $('ss-in').value.split(/\r?\n/).forEach((l,i)=>{
+    const cells=l.split(/\t|;|\s{2,}/).reverse();
+    for(const c of cells){if(/^\s*[(\-]?\s*[kK]?\s*[\d,]+(\.\d+)?\s*[)\-]?\s*$/.test(c)){const n=num(c);if(ok(n)&&n){items.push({i:i+1,v:n,c:Math.round(n*100),t:l.trim()});break}}}
+  });
+  const T=Math.round((num($('ss-t').value)||0)*100),tol=Math.round((parseFloat($('ss-tol').value)||0)*100),K=Math.max(1,Math.min(12,+$('ss-k').value||5));
+  const out=$('ss-out');
+  if(!items.length||!T){out.innerHTML='<p class="hint">Paste some amounts and a target.</p>';return}
+  const idx=items.map((_,j)=>j).sort((x,y)=>Math.abs(items[y].c)-Math.abs(items[x].c));
+  const allPos=items.every(x=>x.c>0)&&T>0,res=[],pick=[],CAP=3e6;let nodes=0;
+  const go=(st,sum)=>{
+    if(pick.length&&Math.abs(sum-T)<=tol)res.push(pick.slice());
+    if(pick.length>=K)return;
+    for(let q=st;q<idx.length;q++){
+      if(res.length>=30||nodes++>CAP)return;
+      const s=sum+items[idx[q]].c;if(allPos&&s>T+tol)continue;
+      pick.push(idx[q]);go(q+1,s);pick.pop();
+    }};
+  go(0,0);
+  const total=items.reduce((s,x)=>s+x.c,0),gap=total-T;
+  const gapHits=items.filter(x=>Math.abs(x.c-gap)<=tol);
+  out.innerHTML=`<div class="tiles" style="margin-top:16px">
+    <div class="tile"><small>Amounts read</small><b>${items.length}</b></div>
+    <div class="tile"><small>Column total</small><b>${f2(total/100)}</b></div>
+    <div class="tile"><small>Total less target</small><b>${f2(gap/100)}</b><br><em>${gapHits.length?'equals line '+gapHits.map(x=>x.i).join(', '):'no single line equals this'}</em></div></div>
+    <h3 style="margin-top:18px">${res.length?res.length+(res.length>=30?'+':'')+' combination'+(res.length==1?'':'s')+' found':'No combination found'}${nodes>CAP?' (stopped early; lower the line limit)':''}</h3>`+
+    res.map(c=>{const L=c.map(j=>items[j]).sort((x,y)=>x.i-y.i);
+      return `<div class="combo">${L.map(x=>`Line ${x.i}: ${esc(x.t)}`).join('<br>')}<br><b>= ${f2(L.reduce((s,x)=>s+x.c,0)/100)}</b></div>`}).join('');
+}
+
+/* events */
+for(const k of ['A','B']){
+  $('f-'+k).addEventListener('change',e=>loadFile(k,e.target.files[0]));
+  const d=$('drop-'+k);
+  d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('over')});
+  d.addEventListener('dragleave',()=>d.classList.remove('over'));
+  d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('over');loadFile(k,e.dataTransfer.files[0])});
+  $('sh-'+k).addEventListener('change',()=>useSheet(k));
+  $('h-'+k).addEventListener('change',()=>buildCols(k));
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.paste){const k=t.dataset.paste;S[k].wb=null;$('fn-'+k).textContent='Pasted data';$('sh-'+k).disabled=true;setGrid(k,parseText($('p-'+k).value))}
+  else if(t.dataset.p)applyPreset(t.dataset.p);
+  else if(t.dataset.v){view=t.dataset.v;document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==view));drawTable()}
+  else if(t.id=='copy'){const d=tableData();copyText([d.h,...d.rows.map(r=>r.map((c,i)=>d.num.includes(i)?(+c).toFixed(2):String(c??'').replace(/\t|\n/g,' ')))].map(r=>r.join('\t')).join('\n'),t)}
+});
+$('run').addEventListener('click',run);
+$('how').addEventListener('change',syncHow);
+$('ss-run').addEventListener('click',subset);
+$('t-match').addEventListener('click',()=>{$('v-match').classList.remove('hide');$('v-sum').classList.add('hide');$('t-match').setAttribute('aria-pressed',true);$('t-sum').setAttribute('aria-pressed',false)});
+$('t-sum').addEventListener('click',()=>{$('v-sum').classList.remove('hide');$('v-match').classList.add('hide');$('t-sum').setAttribute('aria-pressed',true);$('t-match').setAttribute('aria-pressed',false)});
+$('clear').addEventListener('click',()=>{
+  for(const k of ['A','B']){S[k]={grid:[],wb:null};$('p-'+k).value='';$('f-'+k).value='';$('fn-'+k).textContent='Drop an Excel or CSV file here, or click to choose';
+    $('sh-'+k).innerHTML='<option>—</option>';$('sh-'+k).disabled=true;$('h-'+k).value=1;for(const [f] of FIELDS)$('c-'+f+'-'+k).innerHTML='';info(k,'No data yet.')}
+  last=null;bal={bank:'',books:''};$('out').innerHTML='';$('ss-in').value='';$('ss-t').value='';$('ss-out').innerHTML='';$('sample-note').classList.add('hide');
+});
+
+/* sample */
+$('p-A').value=`Date\tRef\tDescription\tAmount
+01/10/2026\tR101\tReceipt - Mwila Traders\t12500.00
+03/10/2026\tCHQ204\tZesco\t-1850.00
+05/10/2026\tCHQ205\tOffice rent\t-6000.00
+12/10/2026\tR102\tReceipt - Banda Ltd\t8200.00
+18/10/2026\tCHQ206\tStationery\t-420.50
+28/10/2026\tCHQ207\tFuel\t-1300.00
+30/10/2026\tR103\tReceipt - Phiri & Sons\t4750.00`;
+$('p-B').value=`Date\tDescription\tMoney in\tMoney out
+02/10/2026\tDeposit Mwila Traders\t12500.00\t
+06/10/2026\tCheque 204\t\t1850.00
+08/10/2026\tCheque 205\t\t6000.00
+13/10/2026\tDeposit Banda\t8200.00\t
+19/10/2026\tCheque 206\t\t402.50
+31/10/2026\tBank charges\t\t185.00
+31/10/2026\tInterest\t12.40\t`;
+for(const k of ['A','B']){$('fn-'+k).textContent='Sample data (pasted)';setGrid(k,parseText($('p-'+k).value))}
+applyPreset('bank');run();
+}
+</script>
+</body>
+</html>
